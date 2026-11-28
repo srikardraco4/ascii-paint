@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Paint</title>
+  <style>
+    :root {
+      --bg-app: #181a1f;
+      --bg-panel: #21252b;
+      --bg-elevated: #282c34;
+      --bg-hover: #323842;
+      --bg-active: #3b4252;
+      --border: #333842;
+      --text-primary: #e6e9ef;
+      --text-secondary: #9da5b4;
+      --accent: #528bff;
+      --accent-hover: #6c9eff;
+      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Menu Bar */
+    .menubar {
+      height: 34px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 4px;
+      flex-shrink: 0;
+      z-index: 100;
+    }
+
+    .app-title {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--accent);
+      margin-right: 12px;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .menu-item {
+      position: relative;
+    }
+
+    .menu-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .menu-btn:hover,
+    .menu-item.open .menu-btn {
+      background: var(--bg-hover);
+    }
+
+    .dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      margin-top: 2px;
+      min-width: 195px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      padding: 4px;
+      z-index: 200;
+    }
+
+    .menu-item.open .dropdown {
+      display: block;
+    }
+
+    .dropdown-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      padding: 7px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12.5px;
+      text-align: left;
+    }
+
+    .dropdown-item:hover:not(:disabled) {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .dropdown-item:disabled {
+      color: var(--text-secondary);
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .dropdown-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 6px;
+    }
+
+    .shortcut {
+      font-size: 11px;
+      opacity: 0.7;
+      margin-left: 16px;
+    }
+
+    .topbar-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    /* Left Toolbar */
+    .toolbar {
+      width: 54px;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 6px;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .tool-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .tool-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .tool-btn.active {
+      background: var(--bg-active);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .tool-sep {
+      width: 28px;
+      height: 1px;
+      background: var(--border);
+      margin: 4px 0;
+    }
+
+    /* Center Canvas Area */
+    .canvas-viewport {
+      flex: 1;
+      background: #121417;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+    }
+
+    .canvas-frame {
+      box-shadow: 0 10px 35px rgba(0, 0, 0, 0.6);
+      border: 1px solid var(--border);
+      background: #0d0f12;
+      line-height: 0;
+      flex-shrink: 0;
+    }
+
+    #asciiCanvas {
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* Right Properties Sidebar */
+    .sidebar {
+      width: 248px;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hint-text {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+      background: var(--bg-elevated);
+      padding: 6px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+    }
+
+    /* Character Grid */
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+
+    .char-btn {
+      height: 30px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .char-btn:hover {
+      background: var(--bg-hover);
+    }
+
+    .char-btn.active {
+      background: var(--accent);
+      border-color: var(--accent-hover);
+      color: #fff;
+      font-weight: bold;
+    }
+
+    .custom-char-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .custom-char-input {
+      width: 48px;
+      height: 28px;
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      text-align: center;
+      user-select: text;
+    }
+
+    .custom-char-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* Color Controls */
+    .color-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    input[type="color"] {
+      width: 34px;
+      height: 26px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 4px;
+    }
+
+    .swatch {
+      height: 20px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      cursor: pointer;
+    }
+
+    .swatch:hover {
+      transform: scale(1.1);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    /* Sliders & Options */
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    .badge {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-primary);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-hover);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    /* Status Bar */
+    .statusbar {
+      height: 26px;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .status-group {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      width: 320px;
+      padding: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal h3 {
+      margin: 0;
+      font-size: 15px;
+    }
+
+    .modal-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .modal-field label {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .modal-field input {
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 13px;
+      user-select: text;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Menu Bar -->
+  <header class="menubar">
+    <div class="app-title">
+      <span>[*]</span>
+      <span>ASCII Paint</span>
+    </div>
+
+    <div class="menu-item" id="menuFile">
+      <button class="menu-btn">File</button>
+      <div class="dropdown">
+        <button class="dropdown-item" data-action="clear">New / Clear Canvas</button>
+        <button class="dropdown-item" data-action="resize">Canvas Size...</button>
+        <div class="dropdown-sep"></div>
+        <button class="dropdown-item" data-action="export-txt">Export as .TXT <span class="shortcut">Ctrl+S</span></button>
+        <button class="dropdown-item" data-action="export-png">Export as .PNG</button>
+        <button class="dropdown-item" data-action="copy-txt">Copy ASCII to Clipboard</button>
+      </div>
+    </div>
+
+    <div class="menu-item" id="menuEdit">
+      <button class="menu-btn">Edit</button>
+      <div class="dropdown">
+        <button class="dropdown-item" id="menuUndo" data-action="undo">Undo <span class="shortcut">Ctrl+Z</span></button>
+        <button class="dropdown-item" id="menuRedo" data-action="redo">Redo <span class="shortcut">Ctrl+Y</span></button>
+        <div class="dropdown-sep"></div>
+        <button class="dropdown-item" data-action="clear">Clear Canvas</button>
+      </div>
+    </div>
+
+    <div class="menu-item" id="menuView">
+      <button class="menu-btn">View</button>
+      <div class="dropdown">
+        <button class="dropdown-item" data-action="zoom-in">Zoom In <span class="shortcut">+</span></button>
+        <button class="dropdown-item" data-action="zoom-out">Zoom Out <span class="shortcut">-</span></button>
+        <button class="dropdown-item" data-action="zoom-reset">Reset Zoom <span class="shortcut">100%</span></button>
+      </div>
+    </div>
+
+    <div class="topbar-status">
+      <span id="topCanvasSize">100 × 44</span>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left Toolbar -->
+    <aside class="toolbar" aria-label="Drawing Tools">
+      <button class="tool-btn active" data-tool="brush" title="Star Shading Brush (A)">🖌️</button>
+      <button class="tool-btn" data-tool="pencil" title="Pencil (B)">✏️</button>
+      <button class="tool-btn" data-tool="eraser" title="Eraser (E)">🧹</button>
+      <button class="tool-btn" data-tool="fill" title="Fill Bucket (G)">🪣</button>
+      <button class="tool-btn" data-tool="line" title="Line Tool (L)">╱</button>
+      <button class="tool-btn" data-tool="rect" title="Rectangle Tool (R)">▭</button>
+      <button class="tool-btn" data-tool="picker" title="Eyedropper (I)">💉</button>
+
+      <div class="tool-sep"></div>
+
+      <button class="tool-btn" id="btnUndo" title="Undo (Ctrl+Z)">↩️</button>
+      <button class="tool-btn" id="btnRedo" title="Redo (Ctrl+Y)">↪️</button>
+      <button class="tool-btn" id="btnClear" title="Clear Canvas">🗑️</button>
+    </aside>
+
+    <!-- Central Canvas -->
+    <main class="canvas-viewport" id="canvasViewport">
+      <div class="canvas-frame">
+        <canvas id="asciiCanvas"></canvas>
+      </div>
+    </main>
+
+    <!-- Right Properties Sidebar -->
+    <aside class="sidebar">
+      <!-- Star Brush Info -->
+      <div class="panel-section">
+        <div class="section-title">
+          <span>Star Brush Ramp</span>
+        </div>
+        <div class="hint-text">
+          Light → Dark:<br />
+          * → + → x → % → # → @
+        </div>
+      </div>
+
+      <!-- Brush Size -->
+      <div class="panel-section">
+        <div class="section-title">
+          <span>Brush Size</span>
+          <span class="badge" id="brushSizeBadge">3</span>
+        </div>
+        <div class="range-row">
+          <input type="range" id="brushSizeInput" min="1" max="10" value="3" />
+        </div>
+      </div>
+
+      <!-- Character Selector (for Pencil / Fill / Shapes) -->
+      <div class="panel-section">
+        <div class="section-title">
+          <span>Pencil / Shape Char</span>
+          <span class="badge" id="activeCharBadge">@</span>
+        </div>
+        <div class="char-grid" id="charGrid"></div>
+        <div class="custom-char-row">
+          <span style="color: var(--text-secondary); font-size: 12px;">Custom:</span>
+          <input type="text" id="customCharInput" class="custom-char-input" maxlength="2" value="@" />
+        </div>
+      </div>
+
+      <!-- Shape Options -->
+      <div class="panel-section">
+        <div class="section-title"><span>Rectangle Mode</span></div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="rectFilledCheckbox" />
+          <span>Filled Rectangle</span>
+        </label>
+      </div>
+
+      <!-- Color Picker -->
+      <div class="panel-section">
+        <div class="section-title"><span>Colors</span></div>
+
+        <div class="color-row">
+          <span>Foreground</span>
+          <input type="color" id="fgColorInput" value="#e6e9ef" />
+        </div>
+
+        <div class="swatches" id="fgSwatches"></div>
+
+        <div class="color-row" style="margin-top: 6px;">
+          <span>Background</span>
+          <input type="color" id="bgColorInput" value="#1e293b" />
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="bgTransparentCheckbox" checked />
+          <span>Default / Transparent BG</span>
+        </label>
+      </div>
+
+      <!-- Quick Export -->
+      <div class="panel-section" style="margin-top: auto;">
+        <div class="section-title"><span>Export</span></div>
+        <div style="display: flex; gap: 6px;">
+          <button class="btn-secondary" style="flex: 1;" id="quickExportTxt">.TXT</button>
+          <button class="btn-secondary" style="flex: 1;" id="quickExportPng">.PNG</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Status Bar -->
+  <footer class="statusbar">
+    <div class="status-group">
+      <span id="statusTool">Tool: Star Brush</span>
+      <span id="statusCoords">X: -, Y: -</span>
+    </div>
+    <div class="status-group">
+      <span id="statusZoom">Zoom: 100%</span>
+    </div>
+  </footer>
+
+  <!-- Canvas Resize Modal -->
+  <div class="modal-backdrop" id="resizeModal">
+    <div class="modal">
+      <h3>Canvas Size</h3>
+      <div class="modal-field">
+        <label for="resizeWidth">Width (columns, 20–200)</label>
+        <input type="number" id="resizeWidth" min="20" max="200" value="100" />
+      </div>
+      <div class="modal-field">
+        <label for="resizeHeight">Height (rows, 15–120)</label>
+        <input type="number" id="resizeHeight" min="15" max="120" value="44" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="resizeCancel">Cancel</button>
+        <button class="btn-primary" id="resizeApply">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // --- Constants & Configuration ---
+      const PRESET_CHARS = [
+        '@', '#', '*', '+', '.', '%',
+        '&', '$', 'O', 'X', '/', '\\',
+        '|', '-', '_', '~', '^', '=',
+        ':', ';', '!', '?', '[', ']'
+      ];
+
+      // Star shading ramp: starts with '*' and gets darker/denser as paint accumulates
+      const SHADE_RAMP = [' ', '*', '+', 'x', '%', '#', '@'];
+
+      const COLOR_SWATCHES = [
+        '#e6e9ef', '#ff6b6b', '#ffd93d', '#6bcb77',
+        '#4d96ff', '#c77dff', '#ff9f1c', '#9da5b4'
+      ];
+
+      const DEFAULT_BG = '#0d0f12';
+      const DEFAULT_FG = '#e6e9ef';
+      const MAX_HISTORY = 50;
+
+      // --- Application State ---
+      const state = {
+        cols: 100,
+        rows: 44,
+        cellWidth: 9,
+        cellHeight: 14,
+        zoom: 1,
+
+        tool: 'brush', // brush | pencil | eraser | fill | line | rect | picker
+        char: '@',
+        fg: DEFAULT_FG,
+        bg: '#1e293b',
+        bgTransparent: true,
+        brushSize: 3,
+        rectFilled: false,
+
+        grid: [],
+        history: [],
+        historyIndex: -1,
+
+        isDrawing: false,
+        startCell: null,
+        lastCell: null,
+        lastDabPx: null,
+        hoverPx: null,
+        previewMap: new Map()
+      };
+
+      // --- DOM References ---
+      const canvas = document.getElementById('asciiCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const charGridEl = document.getElementById('charGrid');
+      const customCharInput = document.getElementById('customCharInput');
+      const activeCharBadge = document.getElementById('activeCharBadge');
+
+      const brushSizeInput = document.getElementById('brushSizeInput');
+      const brushSizeBadge = document.getElementById('brushSizeBadge');
+      const rectFilledCheckbox = document.getElementById('rectFilledCheckbox');
+
+      const fgColorInput = document.getElementById('fgColorInput');
+      const bgColorInput = document.getElementById('bgColorInput');
+      const bgTransparentCheckbox = document.getElementById('bgTransparentCheckbox');
+      const fgSwatchesEl = document.getElementById('fgSwatches');
+
+      const statusTool = document.getElementById('statusTool');
+      const statusCoords = document.getElementById('statusCoords');
+      const statusZoom = document.getElementById('statusZoom');
+      const topCanvasSize = document.getElementById('topCanvasSize');
+
+      const resizeModal = document.getElementById('resizeModal');
+      const resizeWidthInput = document.getElementById('resizeWidth');
+      const resizeHeightInput = document.getElementById('resizeHeight');
+
+      // --- Grid Helpers ---
+      function makeEmptyCell() {
+        return { ch: ' ', fg: DEFAULT_FG, bg: null, density: 0 };
+      }
+
+      function createGrid(cols, rows) {
+        const g = new Array(rows);
+        for (let r = 0; r < rows; r++) {
+          g[r] = new Array(cols);
+          for (let c = 0; c < cols; c++) {
+            g[r][c] = makeEmptyCell();
+          }
+        }
+        return g;
+      }
+
+      function cloneGrid(grid) {
+        return grid.map(row =>
+          row.map(cell => ({
+            ch: cell.ch,
+            fg: cell.fg,
+            bg: cell.bg,
+            density: cell.density || 0
+          }))
+        );
+      }
+
+      function inBounds(c, r) {
+        return c >= 0 && c < state.cols && r >= 0 && r < state.rows;
+      }
+
+      // --- History (Undo / Redo) ---
+      function pushHistory() {
+        if (state.historyIndex < state.history.length - 1) {
+          state.history = state.history.slice(0, state.historyIndex + 1);
+        }
+        state.history.push({
+          cols: state.cols,
+          rows: state.rows,
+          grid: cloneGrid(state.grid)
+        });
+        if (state.history.length > MAX_HISTORY) {
+          state.history.shift();
+        }
+        state.historyIndex = state.history.length - 1;
+        updateHistoryUI();
+      }
+
+      function undo() {
+        if (state.historyIndex <= 0) return;
+        state.historyIndex--;
+        const snap = state.history[state.historyIndex];
+        state.cols = snap.cols;
+        state.rows = snap.rows;
+        state.grid = cloneGrid(snap.grid);
+        syncCanvasSize();
+        render();
+        updateHistoryUI();
+      }
+
+      function redo() {
+        if (state.historyIndex >= state.history.length - 1) return;
+        state.historyIndex++;
+        const snap = state.history[state.historyIndex];
+        state.cols = snap.cols;
+        state.rows = snap.rows;
+        state.grid = cloneGrid(snap.grid);
+        syncCanvasSize();
+        render();
+        updateHistoryUI();
+      }
+
+      function updateHistoryUI() {
+        const canUndo = state.historyIndex > 0;
+        const canRedo = state.historyIndex < state.history.length - 1;
+        document.getElementById('menuUndo').disabled = !canUndo;
+        document.getElementById('menuRedo').disabled = !canRedo;
+        document.getElementById('btnUndo').style.opacity = canUndo ? '1' : '0.4';
+        document.getElementById('btnRedo').style.opacity = canRedo ? '1' : '0.4';
+      }
+
+      // --- Rendering ---
+      function getCellMetrics() {
+        return {
+          cw: Math.round(state.cellWidth * state.zoom),
+          ch: Math.round(state.cellHeight * state.zoom)
+        };
+      }
+
+      function syncCanvasSize() {
+        const dpr = window.devicePixelRatio || 1;
+        const { cw, ch } = getCellMetrics();
+        const width = state.cols * cw;
+        const height = state.rows * ch;
+
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        topCanvasSize.textContent = `${state.cols} × ${state.rows}`;
+        statusZoom.textContent = `Zoom: ${Math.round(state.zoom * 100)}%`;
+      }
+
+      function render(targetCtx = ctx, includeOverlay = true) {
+        const { cw, ch } = getCellMetrics();
+        const width = state.cols * cw;
+        const height = state.rows * ch;
+
+        targetCtx.fillStyle = DEFAULT_BG;
+        targetCtx.fillRect(0, 0, width, height);
+
+        const fontSize = Math.max(8, Math.round(12 * state.zoom));
+        targetCtx.font = `${fontSize}px "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace`;
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'middle';
+
+        for (let r = 0; r < state.rows; r++) {
+          for (let c = 0; c < state.cols; c++) {
+            const key = `${c},${r}`;
+            const cell = (includeOverlay && state.previewMap.has(key))
+              ? state.previewMap.get(key)
+              : state.grid[r][c];
+
+            const x = c * cw;
+            const y = r * ch;
+
+            if (cell.bg) {
+              targetCtx.fillStyle = cell.bg;
+              targetCtx.fillRect(x, y, cw, ch);
+            }
+
+            if (cell.ch && cell.ch !== ' ') {
+              targetCtx.fillStyle = cell.fg || DEFAULT_FG;
+              targetCtx.fillText(cell.ch, x + cw / 2, y + ch / 2 + 1);
+            }
+          }
+        }
+
+        // Smooth circular brush cursor (no grid, no pixel box)
+        if (includeOverlay && state.hoverPx) {
+          const usesBrushRadius = state.tool === 'brush' || state.tool === 'pencil' || state.tool === 'eraser';
+          const radiusPx = usesBrushRadius ? getBrushRadiusPx() : Math.max(5, cw * 0.6);
+
+          targetCtx.strokeStyle = 'rgba(82, 139, 255, 0.75)';
+          targetCtx.lineWidth = 1.25;
+          targetCtx.beginPath();
+          targetCtx.arc(state.hoverPx.x, state.hoverPx.y, radiusPx, 0, Math.PI * 2);
+          targetCtx.stroke();
+        }
+      }
+
+      // --- Freehand Circular Brush & Shading Algorithms ---
+      function getBrushRadiusPx() {
+        const { cw } = getCellMetrics();
+        if (state.brushSize <= 1) return Math.max(4, cw * 0.55);
+        return state.brushSize * cw * 0.65;
+      }
+
+      function currentPencilCell() {
+        return {
+          ch: state.char,
+          fg: state.fg,
+          bg: state.bgTransparent ? null : state.bg,
+          density: 1
+        };
+      }
+
+      // Star shading brush: starts at '*' and darkens through SHADE_RAMP on repeated passes
+      function dabStarBrush(px, py) {
+        const { cw, ch } = getCellMetrics();
+        const radius = getBrushRadiusPx();
+        const minC = Math.max(0, Math.floor((px - radius) / cw));
+        const maxC = Math.min(state.cols - 1, Math.floor((px + radius) / cw));
+        const minR = Math.max(0, Math.floor((py - radius) / ch));
+        const maxR = Math.min(state.rows - 1, Math.floor((py + radius) / ch));
+
+        for (let r = minR; r <= maxR; r++) {
+          for (let c = minC; c <= maxC; c++) {
+            const centerX = (c + 0.5) * cw;
+            const centerY = (r + 0.5) * ch;
+            const dist = Math.hypot(centerX - px, centerY - py);
+
+            if (dist <= radius || (state.brushSize === 1 && c === Math.floor(px / cw) && r === Math.floor(py / ch))) {
+              const falloff = state.brushSize === 1 ? 1 : Math.max(0.15, 1 - dist / radius);
+              const cell = state.grid[r][c];
+
+              // Accumulate density smoothly; first touch starts around '*' (level 1)
+              const increment = 0.22 * falloff;
+              const nextDensity = Math.min(1, (cell.density || 0) + increment);
+              const rampIndex = Math.min(
+                SHADE_RAMP.length - 1,
+                Math.max(1, Math.ceil(nextDensity * (SHADE_RAMP.length - 1)))
+              );
+
+              state.grid[r][c] = {
+                ch: SHADE_RAMP[rampIndex],
+                fg: state.fg,
+                bg: state.bgTransparent ? cell.bg : state.bg,
+                density: nextDensity
+              };
+            }
+          }
+        }
+      }
+
+      // Circular freehand stamp for Pencil & Eraser
+      function dabCircular(px, py, cellData) {
+        const { cw, ch } = getCellMetrics();
+        const radius = getBrushRadiusPx();
+        const minC = Math.max(0, Math.floor((px - radius) / cw));
+        const maxC = Math.min(state.cols - 1, Math.floor((px + radius) / cw));
+        const minR = Math.max(0, Math.floor((py - radius) / ch));
+        const maxR = Math.min(state.rows - 1, Math.floor((py + radius) / ch));
+
+        for (let r = minR; r <= maxR; r++) {
+          for (let c = minC; c <= maxC; c++) {
+            const centerX = (c + 0.5) * cw;
+            const centerY = (r + 0.5) * ch;
+            const dist = Math.hypot(centerX - px, centerY - py);
+
+            if (dist <= radius || (state.brushSize === 1 && c === Math.floor(px / cw) && r === Math.floor(py / ch))) {
+              state.grid[r][c] = {
+                ch: cellData.ch,
+                fg: cellData.fg,
+                bg: cellData.bg,
+                density: cellData.density || 0
+              };
+            }
+          }
+        }
+      }
+
+      // Bresenham's Line Algorithm (for Line tool)
+      function getLinePoints(c0, r0, c1, r1) {
+        const points = [];
+        let dx = Math.abs(c1 - c0);
+        let dy = Math.abs(r1 - r0);
+        let sx = c0 < c1 ? 1 : -1;
+        let sy = r0 < r1 ? 1 : -1;
+        let err = dx - dy;
+
+        let x = c0;
+        let y = r0;
+        while (true) {
+          points.push({ c: x, r: y });
+          if (x === c1 && y === r1) break;
+          const e2 = 2 * err;
+          if (e2 > -dy) {
+            err -= dy;
+            x += sx;
+          }
+          if (e2 < dx) {
+            err += dx;
+            y += sy;
+          }
+        }
+        return points;
+      }
+
+      function getRectPoints(c0, r0, c1, r1, filled) {
+        const minC = Math.max(0, Math.min(c0, c1));
+        const maxC = Math.min(state.cols - 1, Math.max(c0, c1));
+        const minR = Math.max(0, Math.min(r0, r1));
+        const maxR = Math.min(state.rows - 1, Math.max(r0, r1));
+        const points = [];
+
+        for (let r = minR; r <= maxR; r++) {
+          for (let c = minC; c <= maxC; c++) {
+            if (filled || r === minR || r === maxR || c === minC || c === maxC) {
+              points.push({ c, r });
+            }
+          }
+        }
+        return points;
+      }
+
+      // Iterative BFS Flood Fill
+      function floodFill(startC, startR, replacement) {
+        if (!inBounds(startC, startR)) return false;
+        const target = state.grid[startR][startC];
+
+        if (
+          target.ch === replacement.ch &&
+          target.fg === replacement.fg &&
+          target.bg === replacement.bg
+        ) {
+          return false;
+        }
+
+        const visited = new Uint8Array(state.cols * state.rows);
+        const queue = [startC, startR];
+        visited[startR * state.cols + startC] = 1;
+
+        let head = 0;
+        while (head < queue.length) {
+          const c = queue[head++];
+          const r = queue[head++];
+
+          state.grid[r][c] = {
+            ch: replacement.ch,
+            fg: replacement.fg,
+            bg: replacement.bg,
+            density: 1
+          };
+
+          const neighbors = [
+            [c + 1, r],
+            [c - 1, r],
+            [c, r + 1],
+            [c, r - 1]
+          ];
+
+          for (let i = 0; i < 4; i++) {
+            const nc = neighbors[i][0];
+            const nr = neighbors[i][1];
+            if (!inBounds(nc, nr)) continue;
+
+            const idx = nr * state.cols + nc;
+            if (visited[idx]) continue;
+
+            const cell = state.grid[nr][nc];
+            if (cell.ch === target.ch && cell.fg === target.fg && cell.bg === target.bg) {
+              visited[idx] = 1;
+              queue.push(nc, nr);
+            }
+          }
+        }
+        return true;
+      }
+
+      // --- Pointer Events ---
+      function getPointerCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        const { cw, ch } = getCellMetrics();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        return {
+          x,
+          y,
+          c: Math.floor(x / cw),
+          r: Math.floor(y / ch)
+        };
+      }
+
+      function interpolateDabs(fromPx, toPx, dabFn, minSpacing) {
+        const dx = toPx.x - fromPx.x;
+        const dy = toPx.y - fromPx.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < minSpacing) return false;
+
+        const steps = Math.ceil(dist / minSpacing);
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          dabFn(fromPx.x + dx * t, fromPx.y + dy * t);
+        }
+        return true;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        closeAllMenus();
+        canvas.setPointerCapture(e.pointerId);
+
+        const pt = getPointerCoords(e);
+        if (!inBounds(pt.c, pt.r)) return;
+
+        if (state.tool === 'picker') {
+          const picked = state.grid[pt.r][pt.c];
+          if (picked.ch !== ' ') setActiveChar(picked.ch);
+          state.fg = picked.fg || DEFAULT_FG;
+          fgColorInput.value = state.fg;
+          if (picked.bg) {
+            state.bg = picked.bg;
+            state.bgTransparent = false;
+            bgColorInput.value = state.bg;
+            bgTransparentCheckbox.checked = false;
+          } else {
+            state.bgTransparent = true;
+            bgTransparentCheckbox.checked = true;
+          }
+          setTool('pencil');
+          return;
+        }
+
+        if (state.tool === 'fill') {
+          if (floodFill(pt.c, pt.r, currentPencilCell())) {
+            pushHistory();
+            render();
+          }
+          return;
+        }
+
+        state.isDrawing = true;
+        state.startCell = { c: pt.c, r: pt.r };
+        state.lastCell = { c: pt.c, r: pt.r };
+        state.lastDabPx = { x: pt.x, y: pt.y };
+
+        if (state.tool === 'brush') {
+          dabStarBrush(pt.x, pt.y);
+          render();
+        } else if (state.tool === 'pencil') {
+          dabCircular(pt.x, pt.y, currentPencilCell());
+          render();
+        } else if (state.tool === 'eraser') {
+          dabCircular(pt.x, pt.y, makeEmptyCell());
+          render();
+        } else if (state.tool === 'line' || state.tool === 'rect') {
+          updateShapePreview(pt);
+          render();
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const pt = getPointerCoords(e);
+        state.hoverPx = { x: pt.x, y: pt.y };
+
+        if (inBounds(pt.c, pt.r)) {
+          statusCoords.textContent = `X: ${Math.round(pt.x)}, Y: ${Math.round(pt.y)}`;
+        } else {
+          statusCoords.textContent = 'X: -, Y: -';
+        }
+
+        if (!state.isDrawing) {
+          render();
+          return;
+        }
+
+        const { cw } = getCellMetrics();
+
+        if (state.tool === 'brush') {
+          // Space out dabs so dragging smoothly darkens without instant max-out
+          const spacing = Math.max(6, cw * 0.75);
+          if (interpolateDabs(state.lastDabPx, pt, dabStarBrush, spacing)) {
+            state.lastDabPx = { x: pt.x, y: pt.y };
+          }
+          render();
+        } else if (state.tool === 'pencil') {
+          const stamp = currentPencilCell();
+          const spacing = Math.max(3, cw * 0.35);
+          if (interpolateDabs(state.lastDabPx, pt, (x, y) => dabCircular(x, y, stamp), spacing)) {
+            state.lastDabPx = { x: pt.x, y: pt.y };
+          }
+          render();
+        } else if (state.tool === 'eraser') {
+          const stamp = makeEmptyCell();
+          const spacing = Math.max(3, cw * 0.35);
+          if (interpolateDabs(state.lastDabPx, pt, (x, y) => dabCircular(x, y, stamp), spacing)) {
+            state.lastDabPx = { x: pt.x, y: pt.y };
+          }
+          render();
+        } else if (state.tool === 'line' || state.tool === 'rect') {
+          updateShapePreview(pt);
+          render();
+        }
+      });
+
+      function finishDrawing() {
+        if (!state.isDrawing) return;
+        state.isDrawing = false;
+
+        if (state.tool === 'line' || state.tool === 'rect') {
+          for (const [key, val] of state.previewMap.entries()) {
+            const [c, r] = key.split(',').map(Number);
+            if (inBounds(c, r)) {
+              state.grid[r][c] = {
+                ch: val.ch,
+                fg: val.fg,
+                bg: val.bg,
+                density: 1
+              };
+            }
+          }
+          state.previewMap.clear();
+        }
+
+        pushHistory();
+        render();
+      }
+
+      canvas.addEventListener('pointerup', finishDrawing);
+      canvas.addEventListener('pointercancel', finishDrawing);
+      canvas.addEventListener('pointerleave', () => {
+        state.hoverPx = null;
+        statusCoords.textContent = 'X: -, Y: -';
+        if (!state.isDrawing) render();
+      });
+
+      function updateShapePreview(endCell) {
+        state.previewMap.clear();
+        const brush = currentPencilCell();
+        const pts = state.tool === 'line'
+          ? getLinePoints(state.startCell.c, state.startCell.r, endCell.c, endCell.r)
+          : getRectPoints(state.startCell.c, state.startCell.r, endCell.c, endCell.r, state.rectFilled);
+
+        for (const p of pts) {
+          if (inBounds(p.c, p.r)) {
+            state.previewMap.set(`${p.c},${p.r}`, { ch: brush.ch, fg: brush.fg, bg: brush.bg });
+          }
+        }
+      }
+
+      // --- UI Setup ---
+      function buildCharGrid() {
+        charGridEl.innerHTML = '';
+        PRESET_CHARS.forEach(ch => {
+          const btn = document.createElement('button');
+          btn.className = 'char-btn' + (state.char === ch ? ' active' : '');
+          btn.textContent = ch;
+          btn.addEventListener('click', () => setActiveChar(ch));
+          charGridEl.appendChild(btn);
+        });
+      }
+
+      function setActiveChar(ch) {
+        if (!ch) return;
+        state.char = ch[0];
+        activeCharBadge.textContent = state.char;
+        customCharInput.value = state.char;
+        document.querySelectorAll('.char-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.textContent === state.char);
+        });
+      }
+
+      customCharInput.addEventListener('input', (e) => {
+        const val = e.target.value;
+        if (val.length > 0) {
+          setActiveChar(val[val.length - 1]);
+        }
+      });
+
+      function buildSwatches() {
+        fgSwatchesEl.innerHTML = '';
+        COLOR_SWATCHES.forEach(hex => {
+          const btn = document.createElement('button');
+          btn.className = 'swatch';
+          btn.style.background = hex;
+          btn.title = hex;
+          btn.addEventListener('click', () => {
+            state.fg = hex;
+            fgColorInput.value = hex;
+          });
+          fgSwatchesEl.appendChild(btn);
+        });
+      }
+
+      fgColorInput.addEventListener('input', (e) => {
+        state.fg = e.target.value;
+      });
+
+      bgColorInput.addEventListener('input', (e) => {
+        state.bg = e.target.value;
+        state.bgTransparent = false;
+        bgTransparentCheckbox.checked = false;
+      });
+
+      bgTransparentCheckbox.addEventListener('change', (e) => {
+        state.bgTransparent = e.target.checked;
+      });
+
+      brushSizeInput.addEventListener('input', (e) => {
+        state.brushSize = Number(e.target.value);
+        brushSizeBadge.textContent = `${state.brushSize}`;
+      });
+
+      rectFilledCheckbox.addEventListener('change', (e) => {
+        state.rectFilled = e.target.checked;
+      });
+
+      function setTool(toolName) {
+        state.tool = toolName;
+        document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tool === toolName);
+        });
+        const labels = {
+          brush: 'Star Brush',
+          pencil: 'Pencil',
+          eraser: 'Eraser',
+          fill: 'Fill Bucket',
+          line: 'Line',
+          rect: 'Rectangle',
+          picker: 'Eyedropper'
+        };
+        statusTool.textContent = `Tool: ${labels[toolName] || toolName}`;
+      }
+
+      document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+        btn.addEventListener('click', () => setTool(btn.dataset.tool));
+      });
+
+      document.getElementById('btnUndo').addEventListener('click', undo);
+      document.getElementById('btnRedo').addEventListener('click', redo);
+      document.getElementById('btnClear').addEventListener('click', clearCanvas);
+
+      // --- Actions ---
+      function clearCanvas() {
+        state.grid = createGrid(state.cols, state.rows);
+        pushHistory();
+        render();
+      }
+
+      function getAsciiText() {
+        return state.grid
+          .map(row => row.map(cell => cell.ch).join('').replace(/\s+$/, ''))
+          .join('\n');
+      }
+
+      function exportTxt() {
+        const text = getAsciiText();
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'ascii-art.txt';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function exportPng() {
+        const prevHover = state.hoverPx;
+        state.hoverPx = null;
+
+        const offCanvas = document.createElement('canvas');
+        const { cw, ch } = getCellMetrics();
+        offCanvas.width = state.cols * cw;
+        offCanvas.height = state.rows * ch;
+        const offCtx = offCanvas.getContext('2d');
+        render(offCtx, false);
+
+        state.hoverPx = prevHover;
+
+        const a = document.createElement('a');
+        a.href = offCanvas.toDataURL('image/png');
+        a.download = 'ascii-art.png';
+        a.click();
+      }
+
+      async function copyAscii() {
+        try {
+          await navigator.clipboard.writeText(getAsciiText());
+        } catch {
+          alert('Clipboard copy failed in this browser context.');
+        }
+      }
+
+      function openResizeModal() {
+        resizeWidthInput.value = state.cols;
+        resizeHeightInput.value = state.rows;
+        resizeModal.classList.add('open');
+      }
+
+      function applyResize() {
+        const newCols = Math.max(20, Math.min(200, parseInt(resizeWidthInput.value, 10) || state.cols));
+        const newRows = Math.max(15, Math.min(120, parseInt(resizeHeightInput.value, 10) || state.rows));
+
+        const newGrid = createGrid(newCols, newRows);
+        const copyCols = Math.min(state.cols, newCols);
+        const copyRows = Math.min(state.rows, newRows);
+
+        for (let r = 0; r < copyRows; r++) {
+          for (let c = 0; c < copyCols; c++) {
+            newGrid[r][c] = { ...state.grid[r][c] };
+          }
+        }
+
+        state.cols = newCols;
+        state.rows = newRows;
+        state.grid = newGrid;
+        pushHistory();
+        syncCanvasSize();
+        render();
+        resizeModal.classList.remove('open');
+      }
+
+      document.getElementById('resizeCancel').addEventListener('click', () => {
+        resizeModal.classList.remove('open');
+      });
+      document.getElementById('resizeApply').addEventListener('click', applyResize);
+
+      document.getElementById('quickExportTxt').addEventListener('click', exportTxt);
+      document.getElementById('quickExportPng').addEventListener('click', exportPng);
+
+      // --- Menus ---
+      function closeAllMenus() {
+        document.querySelectorAll('.menu-item.open').forEach(el => el.classList.remove('open'));
+      }
+
+      document.querySelectorAll('.menu-item .menu-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const parent = btn.parentElement;
+          const wasOpen = parent.classList.contains('open');
+          closeAllMenus();
+          if (!wasOpen) parent.classList.add('open');
+        });
+      });
+
+      document.addEventListener('click', closeAllMenus);
+
+      document.querySelectorAll('.dropdown-item[data-action]').forEach(item => {
+        item.addEventListener('click', () => {
+          const action = item.dataset.action;
+          closeAllMenus();
+          switch (action) {
+            case 'clear': clearCanvas(); break;
+            case 'resize': openResizeModal(); break;
+            case 'export-txt': exportTxt(); break;
+            case 'export-png': exportPng(); break;
+            case 'copy-txt': copyAscii(); break;
+            case 'undo': undo(); break;
+            case 'redo': redo(); break;
+            case 'zoom-in':
+              state.zoom = Math.min(2.5, +(state.zoom + 0.15).toFixed(2));
+              syncCanvasSize();
+              render();
+              break;
+            case 'zoom-out':
+              state.zoom = Math.max(0.5, +(state.zoom - 0.15).toFixed(2));
+              syncCanvasSize();
+              render();
+              break;
+            case 'zoom-reset':
+              state.zoom = 1;
+              syncCanvasSize();
+              render();
+              break;
+          }
+        });
+      });
+
+      // --- Keyboard Shortcuts ---
+      window.addEventListener('keydown', (e) => {
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          exportTxt();
+          return;
+        }
+
+        switch (e.key.toLowerCase()) {
+          case 'a': setTool('brush'); break;
+          case 'b': setTool('pencil'); break;
+          case 'e': setTool('eraser'); break;
+          case 'g': setTool('fill'); break;
+          case 'l': setTool('line'); break;
+          case 'r': setTool('rect'); break;
+          case 'i': setTool('picker'); break;
+          case '+':
+          case '=':
+            state.zoom = Math.min(2.5, +(state.zoom + 0.15).toFixed(2));
+            syncCanvasSize();
+            render();
+            break;
+          case '-':
+            state.zoom = Math.max(0.5, +(state.zoom - 0.15).toFixed(2));
+            syncCanvasSize();
+            render();
+            break;
+        }
+      });
+
+      // --- Initialize ---
+      state.grid = createGrid(state.cols, state.rows);
+      pushHistory();
+      buildCharGrid();
+      buildSwatches();
+      syncCanvasSize();
+      render();
+    })();
+  </script>
+</body>
+</html>
